@@ -42,6 +42,19 @@
     if (ids) { const e = document.getElementById(ids.split(/\s+/)[0]); if (e) return e; }
     return input.closest("label") || input.parentElement;
   }
+  // Choix ARIA (role=radio…) sans texte à l'intérieur, ex. Google Forms :
+  // <label><div role="radio" aria-label="Paris"></div><span>Paris</span></label>.
+  // Le texte est alors dans le <label> parent, aria-labelledby, aria-label ou data-value.
+  function libelleAria(el) {
+    if (texte(el)) return { lib: el, txt: texte(el) };
+    const lab = el.closest("label");
+    if (lab && texte(lab)) return { lib: lab, txt: texte(lab) };
+    const ids = el.getAttribute("aria-labelledby");
+    const parId = ids && document.getElementById(ids.split(/\s+/)[0]);
+    if (parId && texte(parId)) return { lib: parId, txt: texte(parId) };
+    const txt = propre(el.getAttribute("aria-label") || el.getAttribute("data-value") || "");
+    return txt ? { lib: el, txt } : null;
+  }
 
   function groupes() {
     const res = new Map();
@@ -52,7 +65,9 @@
     let n = 0;
     const idConteneur = new WeakMap();
     const cleConteneur = (el) => {
-      const c = el.closest("fieldset,[role=radiogroup],[role=group],[role=listbox],form") || el.parentElement?.parentElement;
+      // role=list : Google Forms y range les cases à cocher d'une question ; sans lui, on remonterait
+      // jusqu'au <form> et toutes les questions à cases seraient fusionnées.
+      const c = el.closest("fieldset,[role=radiogroup],[role=group],[role=listbox],[role=list],form") || el.parentElement?.parentElement;
       if (!c) return "x";
       if (!idConteneur.has(c)) idConteneur.set(c, ++n);
       return "c" + idConteneur.get(c);
@@ -67,9 +82,10 @@
       ajouter(cle, { bloc: lib, bouton, coche: input.checked });
     }
     for (const el of document.querySelectorAll("[role=radio],[role=checkbox],[role=option],[role=menuitemradio]")) {
-      if (!visible(el) || !texte(el)) continue;
+      const a = visible(el) && libelleAria(el);
+      if (!a) continue;
       ajouter("a:" + cleConteneur(el), {
-        bloc: el, bouton: el,
+        bloc: a.lib, bouton: el,
         coche: el.getAttribute("aria-checked") === "true" || el.getAttribute("aria-selected") === "true",
       });
     }
@@ -288,8 +304,17 @@
       const nat = nature(n, style);
       if (nat) {
         if (!visible(n)) return;
-        const txt = n.tagName === "INPUT" ? (n.value || n.placeholder || "") : texte(n);
-        if (txt) ajouter(nat, txt, n, n);
+        let txt = n.tagName === "INPUT" ? (n.value || n.placeholder || "") : texte(n), elTexte = n;
+        if (!txt && ROLES.test(n.getAttribute("role") || "")) {
+          const a = libelleAria(n);
+          if (a) {
+            txt = a.txt; elTexte = a.lib;
+            // Libellé voisin dans le même <label> : déjà repris ici, on ne le répète pas en texte.
+            if (a.lib !== n && a.lib.contains(n))
+              for (const e of a.lib.querySelectorAll("*")) if (!e.contains(n) && !n.contains(e)) consommes.add(e);
+          }
+        }
+        if (txt) ajouter(nat, txt, elTexte, n);
         return;
       }
       const bloc = !style.display.startsWith("inline");
