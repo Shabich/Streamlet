@@ -13,6 +13,10 @@
         {
           "version": "1.2",
           "update_link": "https://github.com/Shabich/Streamlet/releases/download/v1.2/streamlet-1.2.xpi"
+        },
+        {
+          "version": "1.3",
+          "update_link": "https://github.com/Shabich/Streamlet/releases/download/v1.3/streamlet-1.3.xpi"
         }
       ]
     }
